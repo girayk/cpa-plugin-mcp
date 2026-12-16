@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>MCP Bridge — CLIProxyAPI Native Plugin</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #efece5; --card: #fbfaf6; --card-alt: #f3f0e8; --border: #dcd7cc;
+    --text: #16161a; --muted: #525158; --accent: #0e3f66; --accent-contrast: #ffffff;
+    --green: #165f3f; --danger: #b42318;
+    accent-color: var(--accent);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-host-theme="light"]):not([data-host-theme="white"]) {
+      --bg: #0d1117; --card: #161b22; --card-alt: #0b0f14; --border: #30363d;
+      --text: #e6edf3; --muted: #8b949e; --accent: #79c0ff; --accent-contrast: #0d1117;
+      --green: #7ee787; --danger: #ff7b72;
+    }
+  }
+  :root[data-host-theme="white"] { color-scheme: light; --bg: #f6f7f9; --card: #ffffff; --card-alt: #f2f4f7; --border: #dfe3ea; }
+  :root[data-host-theme="light"] { color-scheme: light; }
+  :root[data-host-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d1117; --card: #161b22; --card-alt: #0b0f14; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #79c0ff; --accent-contrast: #0d1117;
+    --green: #7ee787; --danger: #ff7b72;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); padding: 20px 24px 60px; }
+  .header { padding-right: 196px; margin-bottom: 16px; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .panel h2 { margin: 0 0 10px; font-size: 15px; }
+  .auth-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+  .auth-bar input { flex: 1; min-width: 220px; background: var(--card-alt); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+  .btn { padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--card-alt); color: var(--text); cursor: pointer; font-size: 12px; font-weight: 500; }
+  .btn.primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); font-weight: 600; }
+  pre { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12.5px; overflow-x: auto; margin: 8px 0 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .ok { color: var(--green); }
+  .err { color: var(--danger); }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>MCP Bridge (Streamable HTTP)</h1>
+    <div class="sub">Native CLIProxyAPI Plugin — Connect Claude Code directly to port 8317 with zero extra processes</div>
+  </div>
+
+  <div class="auth-bar">
+    <span class="mono" style="color:var(--muted);">Management Key:</span>
+    <input type="password" id="mgmtKey" placeholder="CLIProxyAPI management key" />
+    <button class="btn primary" onclick="connectKey()">Connect</button>
+    <span class="mono" id="connStatus" style="color:var(--muted);"></span>
+  </div>
+
+  <div class="panel">
+    <h2>Claude Code Quick Connect</h2>
+    <div class="mono" style="color:var(--muted);">Endpoint: <strong id="endpointUrl"></strong></div>
+    <pre id="claudeCmd"></pre>
+    <div style="margin-top:8px;">
+      <button class="btn primary" onclick="copyCmd()">Copy Claude Code Command</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Recent MCP Tool Calls</h2>
+    <table>
+      <thead><tr><th>Time</th><th>Tool</th><th>Model</th><th>Latency</th><th>Status</th><th>Preview</th></tr></thead>
+      <tbody id="callRows"><tr><td colspan="6" class="mono" style="color:var(--muted);">No MCP tool calls yet.</td></tr></tbody>
+    </table>
+  </div>
+
+<script>
+'use strict';
+const STATUS_API = '/v0/management/plugins/mcp-bridge/status';
+let mgmtKey = sessionStorage.getItem('cpa_mcp_bridge_key') || sessionStorage.getItem('cpa_llm_council_mgmt_key') || localStorage.getItem('cpa_management_key') || '';
+const endpoint = `${window.location.origin}/v0/management/mcp`;
+document.getElementById('endpointUrl').textContent = endpoint;
+const cmdText = `claude mcp add --transport http --scope user cliproxy \\\n  ${endpoint} \\\n  --header "Authorization: Bearer YOUR_MANAGEMENT_KEY"`;
+document.getElementById('claudeCmd').textContent = cmdText;
+document.getElementById('mgmtKey').value = mgmtKey;
+
+function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function connectKey() {
+  mgmtKey = document.getElementById('mgmtKey').value.trim();
+  if (mgmtKey) sessionStorage.setItem('cpa_mcp_bridge_key', mgmtKey);
+  else sessionStorage.removeItem('cpa_mcp_bridge_key');
+  refresh();
+}
+function copyCmd() {
+  navigator.clipboard?.writeText(cmdText);
+}
+async function refresh() {
+  try {
+    const headers = mgmtKey ? { Authorization: 'Bearer ' + mgmtKey } : {};
+    const res = await fetch(STATUS_API, { headers });
+    const st = document.getElementById('connStatus');
+    if (res.status === 401) { st.className = 'mono err'; st.textContent = '401 — Enter management key'; return; }
+    if (!res.ok) return;
+    const data = await res.json();
+    st.className = 'mono ok';
+    st.textContent = `Connected (${data.active_sessions || 0} MCP sessions)`;
+    const calls = data.calls || [];
+    document.getElementById('callRows').innerHTML = calls.slice().reverse().map(c =>
+      `<tr>
+        <td class="mono">${new Date(c.ts).toLocaleTimeString()}</td>
+        <td class="mono">${esc(c.tool)}</td>
+        <td class="mono">${esc(c.model || '-')}</td>
+        <td class="mono">${c.latency_ms}ms</td>
+        <td class="mono ${c.ok ? 'ok' : 'err'}">${c.ok ? 'OK' : 'ERR'}</td>
+        <td class="mono" style="color:var(--muted);">${esc(c.preview)}</td>
+      </tr>`
+    ).join('') || '<tr><td colspan="6" class="mono" style="color:var(--muted);">No MCP tool calls yet.</td></tr>';
+  } catch {}
+}
+function applyHostTheme() {
+  let theme = '';
+  try {
+    const pr = window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement;
+    if (pr) {
+      const a = String(pr.getAttribute('data-theme') || '').toLowerCase();
+      const c = String(pr.className || '').toLowerCase();
+      if (a === 'dark' || c.includes('dark') || c.includes('black')) theme = 'dark';
+      else if (a === 'white' || c.includes('white')) theme = 'white';
+      else if (a === 'light' || c.includes('light')) theme = 'light';
+    }
+  } catch {}
+  if (!theme) { try { theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { theme = 'light'; } }
+  document.documentElement.dataset.hostTheme = theme;
+  document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
+}
+applyHostTheme();
+try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyHostTheme); } catch {}
+try {
+  const pr = window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement;
+  if (pr) new MutationObserver(applyHostTheme).observe(pr, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+} catch {}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

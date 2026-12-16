@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            ext: so
+          - os: macos-15
+            ext: dylib
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Run tests
+        run: go test -v ./...
+      - name: Build native c-shared plugin
+        run: CGO_ENABLED=1 go build -buildmode=c-shared -o mcp-bridge.${{ matrix.ext }} .

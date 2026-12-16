@@ -1,0 +1,11 @@
+# Build artifacts
+*.dylib
+*.so
+*.dll
+*.h
+dist/
+
+# Local runtime & OS files
+.DS_Store
+*.jsonl
+*.db
