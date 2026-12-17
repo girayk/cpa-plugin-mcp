@@ -107,19 +107,92 @@ jobs:
     needs: [build-unix, build-windows]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
-      - name: Validate all 6 zips and generate checksums.txt
+      - name: Validate 6 zips, layout, and generate checksums.txt
+        env:
+          PLUGIN_ID: mcp-bridge
+          TAG_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib, re, zipfile
+
+          plugin_id = os.environ["PLUGIN_ID"]
+          tag = os.environ["TAG_NAME"]
+          assert re.fullmatch(r"v\d+\.\d+\.\d+", tag), f"Invalid release tag: {tag}"
+          version = tag[1:]
+
+          expected = {
+              f"{plugin_id}_{version}_darwin_amd64.zip": f"{plugin_id}.dylib",
+              f"{plugin_id}_{version}_darwin_arm64.zip": f"{plugin_id}.dylib",
+              f"{plugin_id}_{version}_linux_amd64.zip": f"{plugin_id}.so",
+              f"{plugin_id}_{version}_linux_arm64.zip": f"{plugin_id}.so",
+              f"{plugin_id}_{version}_windows_amd64.zip": f"{plugin_id}.dll",
+              f"{plugin_id}_{version}_windows_arm64.zip": f"{plugin_id}.dll",
+          }
+
+          art_dir = pathlib.Path("artifacts")
+          actual = sorted(p.name for p in art_dir.glob("*.zip"))
+          assert actual == sorted(expected), f"Zip mismatch.\nExpected: {sorted(expected)}\nActual:   {actual}"
+
+          for zip_name, bin_name in expected.items():
+              with zipfile.ZipFile(art_dir / zip_name) as zf:
+                  names = zf.namelist()
+                  assert names == [bin_name], f"{zip_name} must contain only [{bin_name}], got {names}"
+          print(f"Verified all 6 archives and zip-root binaries for {plugin_id} v{version}.")
+          PY
           cd artifacts
-          count=$(ls -1 *.zip | wc -l)
-          echo "Found $count zip archives"
-          test "$count" -eq 6
-          sha256sum *.zip > checksums.txt
-          cat checksums.txt
+          LC_ALL=C sha256sum *.zip > checksums.txt
+          sha256sum -c checksums.txt
+      - name: Generate Plugins Store registry.json snippet
+        env:
+          PLUGIN_ID: mcp-bridge
+          TAG_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p store-summary
+          python3 - <<'PY'
+          import json, os, pathlib, re
+
+          plugin_id = os.environ["PLUGIN_ID"]
+          tag = os.environ["TAG_NAME"]
+          repo = os.environ["REPO"]
+          entry_path = pathlib.Path(".github/store-entry.json")
+          entry = json.loads(entry_path.read_text(encoding="utf-8"))
+
+          for field in ("id", "name", "description", "author", "repository"):
+              assert entry.get(field), f"Missing required store-entry field: {field}"
+          assert entry["id"] == plugin_id, f"id mismatch: {entry['id']} != {plugin_id}"
+          assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", entry["id"]), "Invalid plugin id"
+          assert entry["repository"] == f"https://github.com/{repo}", f"Unexpected repository: {entry['repository']}"
+          assert "version" not in entry or not str(entry["version"]).startswith("v"), "version must not start with v"
+          assert entry.get("locales", {}).get("zh-CN", {}).get("description"), "Missing locales.zh-CN.description"
+
+          snippet = json.dumps(entry, indent=2, ensure_ascii=False)
+          pathlib.Path("store-summary/registry-snippet.json").write_text(snippet + "\n", encoding="utf-8")
+
+          checksums = pathlib.Path("artifacts/checksums.txt").read_text(encoding="utf-8").strip().splitlines()
+          summary = pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary.open("a", encoding="utf-8") as fh:
+              fh.write(f"## Release `{plugin_id}` `{tag}` — Plugins Store Verification\n\n")
+              fh.write("All 6 platform zips and root-only binaries passed validation. ")
+              fh.write("Note: CLIProxyAPI reads the latest GitHub Release automatically; you only need to update `registry.json` if metadata changed.\n\n")
+              fh.write("### Checksums\n\n```text\n")
+              fh.write("\n".join(checksums) + "\n```\n\n")
+              fh.write("### `registry.json` Entry Snippet\n\n```json\n")
+              fh.write(snippet + "\n```\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: registry-snippet
+          path: store-summary/registry-snippet.json
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
