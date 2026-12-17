@@ -11,7 +11,7 @@ import (
 const (
 	pluginID                     = "mcp-bridge"
 	pluginName                   = "MCP Bridge"
-	pluginVersion                = "1.0.1"
+	pluginVersion                = "1.1.0"
 	pluginRepo                   = "https://github.com/girayk/cpa-plugin-mcp"
 	defaultMaxHandoffs           = 50
 	defaultManagementBaseURL     = "http://127.0.0.1:8317"

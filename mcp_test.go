@@ -178,7 +178,7 @@ func newTestPlugin(t *testing.T, extraYAML string) *mcpBridgePlugin {
 	if err != nil {
 		t.Fatalf("newMCPBridgePlugin: %v", err)
 	}
-	if meta.Name == "" || meta.Version != "1.0.1" || meta.Author == "" || meta.GitHubRepository == "" {
+	if meta.Name == "" || meta.Version != "1.1.0" || meta.Author == "" || meta.GitHubRepository == "" {
 		t.Fatalf("unexpected metadata: %+v", meta)
 	}
 	return p
