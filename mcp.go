@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -49,10 +50,16 @@ type modelHost interface {
 }
 
 type mcpBridgePlugin struct {
-	mu       sync.Mutex
-	config   mcpConfig
-	sessions map[string]time.Time
-	calls    []mcpCallRecord
+	mu                 sync.Mutex
+	config             mcpConfig
+	sessions           map[string]time.Time
+	calls              []mcpCallRecord
+	handoffs           *handoffStore
+	companionsCache    companionsSnapshot
+	companionsCachedAt time.Time
+	hasCompanionsCache bool
+	probeHTTP          companionProbeFunc
+	now                func() time.Time
 }
 
 func newMCPBridgePlugin(configYAML []byte, prev *mcpBridgePlugin) (*mcpBridgePlugin, pluginapi.Metadata, error) {
@@ -60,10 +67,23 @@ func newMCPBridgePlugin(configYAML []byte, prev *mcpBridgePlugin) (*mcpBridgePlu
 	if err != nil {
 		return nil, pluginapi.Metadata{}, err
 	}
+	_, defaultNote := defaultHandoffStorePath()
+	storeNote := ""
+	if cfg.HandoffStorePath == "" {
+		storeNote = defaultNote
+	}
+	var store *handoffStore
+	if prev != nil && prev.handoffs != nil && prev.handoffs.Path() == expandUserPath(cfg.HandoffStorePath) {
+		store = prev.handoffs
+		store.SetMaxItems(cfg.MaxHandoffs)
+	} else {
+		store, _ = newHandoffStore(cfg.HandoffStorePath, cfg.MaxHandoffs, storeNote)
+	}
 	p := &mcpBridgePlugin{
 		config:   cfg,
 		sessions: make(map[string]time.Time),
 		calls:    make([]mcpCallRecord, 0, 32),
+		handoffs: store,
 	}
 	if prev != nil {
 		prev.mu.Lock()
@@ -86,6 +106,10 @@ func newMCPBridgePlugin(configYAML []byte, prev *mcpBridgePlugin) (*mcpBridgePlu
 			{Name: "smart_router_model", Type: pluginapi.ConfigFieldTypeString, Description: "Model ID called by ask_smart_router (mode=auto)."},
 			{Name: "smart_max_model", Type: pluginapi.ConfigFieldTypeString, Description: "Model ID called by ask_smart_router (mode=max)."},
 			{Name: "review_model", Type: pluginapi.ConfigFieldTypeString, Description: "Default reviewer model ID called by cross_review."},
+			{Name: "handoff_store_path", Type: pluginapi.ConfigFieldTypeString, Description: "JSON file path used to persist session handoffs (defaults to ~/.cli-proxy-api/plugin-data/mcp-bridge/handoffs.json)."},
+			{Name: "max_handoffs", Type: pluginapi.ConfigFieldTypeInteger, Description: "Maximum number of handoff records retained before pruning the oldest (default 50)."},
+			{Name: "management_base_url", Type: pluginapi.ConfigFieldTypeString, Description: "Loopback CLIProxyAPI base URL used to auto-discover optional companion plugins via effective-config (default http://127.0.0.1:8317; loopback only)."},
+			{Name: "discovery_cache_seconds", Type: pluginapi.ConfigFieldTypeInteger, Description: "Cache TTL in seconds for companion plugin discovery (default 30; 0 disables caching)."},
 		},
 	}
 	return p, meta, nil
@@ -127,13 +151,14 @@ var mcpToolDefinitions = []map[string]any{
 	},
 	{
 		"name":        "ask_council",
-		"description": "Consult the multi-model LLM Council inside CLIProxyAPI. Runs parallel opinions across multiple model families, performs anonymous peer review and ranking (in full mode), and returns the Chairman's synthesized answer.",
+		"description": "Consult the multi-model LLM Council inside CLIProxyAPI (requires optional llm-council plugin or a custom council_model). Runs parallel opinions across multiple model families, performs anonymous peer review and ranking (in full mode), and returns the Chairman's synthesized answer.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"prompt":  map[string]any{"type": "string", "description": "The question, architectural decision, or problem to deliberate on."},
 				"context": map[string]any{"type": "string", "description": "Optional supporting context (code snippets, design notes, stack traces)."},
 				"mode":    map[string]any{"type": "string", "enum": []string{"full", "fast"}, "description": "'full' runs 3-stage council; 'fast' runs 2-stage council-fast. Defaults to 'full'."},
+				"preset":  map[string]any{"type": "string", "description": "Optional council preset or profile model ID (overrides mode, e.g. council-review, council-arch, council-quick)."},
 			},
 			"required":             []string{"prompt"},
 			"additionalProperties": false,
@@ -141,7 +166,7 @@ var mcpToolDefinitions = []map[string]any{
 	},
 	{
 		"name":        "cross_review",
-		"description": "Get an adversarial second-family code, git diff, or architecture plan review via CLIProxyAPI (defaults to auto-review or any specified non-Claude reviewer model). Focuses strictly on real bugs, security flaws, race conditions, and missed edge cases.",
+		"description": "Get an adversarial second-family code, git diff, or architecture plan review via CLIProxyAPI (defaults to auto-review when optional smart-auto-router plugin is installed, or any explicit reviewer_model). Focuses strictly on real bugs, security flaws, race conditions, and missed edge cases.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -155,7 +180,7 @@ var mcpToolDefinitions = []map[string]any{
 	},
 	{
 		"name":        "ask_smart_router",
-		"description": "Send a prompt through CLIProxyAPI's Smart Auto Router (smart-auto or auto-max), dynamically picking model family and reasoning tier with automatic fallback.",
+		"description": "Send a prompt through CLIProxyAPI's Smart Auto Router (requires optional smart-auto-router plugin or a custom smart_router_model), dynamically picking model family and reasoning tier with automatic fallback.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -171,7 +196,7 @@ var mcpToolDefinitions = []map[string]any{
 	},
 	{
 		"name":        "ask_model",
-		"description": "Query any specific model registered in CLIProxyAPI directly (e.g. gemini-4-neon-high, gpt-6.3-astra, qwen4-max). Call list_models first if unsure of exact model IDs.",
+		"description": "Query any specific model registered in CLIProxyAPI directly. Call list_models first to inspect exact available model IDs.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -183,6 +208,100 @@ var mcpToolDefinitions = []map[string]any{
 				"max_tokens":    map[string]any{"type": "integer", "description": "Optional maximum output tokens."},
 			},
 			"required":             []string{"model", "prompt"},
+			"additionalProperties": false,
+		},
+	},
+	{
+		"name":        "ask_with_fallback",
+		"description": "Send a prompt to an ordered list of CLIProxyAPI model IDs (primary to fallback) and return the first successful response with per-attempt diagnostics.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"prompt":          map[string]any{"type": "string", "description": "User prompt to send to the models."},
+				"models":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "minItems": 1, "description": "Ordered list of model IDs to try from primary to fallback."},
+				"system":          map[string]any{"type": "string", "description": "Optional system prompt."},
+				"temperature":     map[string]any{"type": "number", "description": "Optional sampling temperature."},
+				"max_tokens":      map[string]any{"type": "integer", "description": "Optional maximum output tokens."},
+				"timeout_seconds": map[string]any{"type": "integer", "minimum": 0, "description": "Optional per-call timeout in seconds (defaults to 60; 0 disables the extra per-call timeout)."},
+			},
+			"required":             []string{"prompt", "models"},
+			"additionalProperties": false,
+		},
+	},
+	{
+		"name":        "parallel_compare",
+		"description": "Query 2 to 6 CLIProxyAPI models concurrently with the same prompt and return raw JSON with per-model responses, timings, pairwise TF cosine similarity, and an optional bounded line diff.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"prompt":          map[string]any{"type": "string", "description": "User prompt to send to all models."},
+				"models":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "minItems": 2, "maxItems": 6, "description": "List of 2 to 6 model IDs to query concurrently."},
+				"system":          map[string]any{"type": "string", "description": "Optional system prompt."},
+				"temperature":     map[string]any{"type": "number", "description": "Optional sampling temperature."},
+				"max_tokens":      map[string]any{"type": "integer", "description": "Optional maximum output tokens."},
+				"timeout_seconds": map[string]any{"type": "integer", "minimum": 0, "description": "Optional per-call timeout in seconds (defaults to 60; 0 disables the extra per-call timeout)."},
+				"include_diff":    map[string]any{"type": "boolean", "description": "Include a compact line diff comparing the first two successful models (defaults to true)."},
+			},
+			"required":             []string{"prompt", "models"},
+			"additionalProperties": false,
+		},
+	},
+	{
+		"name":        "handoff_save",
+		"description": "Create or update a structured session handoff record persisted on disk for transferring context between clients (for example PI-Desktop and Claude Code).",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":         map[string]any{"type": "string", "description": "Optional unique identifier to update an existing handoff or set a custom ID (sanitized to [a-zA-Z0-9._-])."},
+				"title":      map[string]any{"type": "string", "description": "Short descriptive title for the handoff."},
+				"summary":    map[string]any{"type": "string", "description": "Main conversation or task summary."},
+				"source":     map[string]any{"type": "string", "description": "Optional source client name (e.g. 'pi-desktop', 'claude-code', 'webui')."},
+				"target":     map[string]any{"type": "string", "description": "Optional intended target client name."},
+				"decisions":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional list of key decisions made."},
+				"next_steps": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional list of follow-up actions."},
+				"files":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional list of relevant file paths."},
+				"tags":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional tags for filtering."},
+				"context":    map[string]any{"type": "string", "description": "Optional extra notes or snippets (capped cleanly at 64 KB)."},
+			},
+			"required":             []string{"title", "summary"},
+			"additionalProperties": false,
+		},
+	},
+	{
+		"name":        "handoff_get",
+		"description": "Fetch a saved handoff by ID (or 'latest', optionally filtered by tag or source), returning the full record and a copy-ready Markdown summary.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":     map[string]any{"type": "string", "description": "Handoff ID or 'latest' (defaults to 'latest')."},
+				"tag":    map[string]any{"type": "string", "description": "Optional case-insensitive tag filter."},
+				"source": map[string]any{"type": "string", "description": "Optional case-insensitive source filter."},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		"name":        "handoff_list",
+		"description": "List saved session handoffs newest-first as compact summaries, with optional tag, source, and limit filters.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"tag":    map[string]any{"type": "string", "description": "Optional case-insensitive tag filter."},
+				"source": map[string]any{"type": "string", "description": "Optional case-insensitive source filter."},
+				"limit":  map[string]any{"type": "integer", "minimum": 1, "description": "Maximum number of handoffs to return (defaults to 20)."},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		"name":        "handoff_delete",
+		"description": "Delete a saved handoff by ID, or clear all saved handoffs when clear_all is true.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":        map[string]any{"type": "string", "description": "ID of the handoff to delete."},
+				"clear_all": map[string]any{"type": "boolean", "description": "When true, deletes all saved handoffs."},
+			},
 			"additionalProperties": false,
 		},
 	},
@@ -277,7 +396,7 @@ func (p *mcpBridgePlugin) handleMCPPost(host modelHost, req pluginapi.Management
 		responses := make([]rpcResponse, 0, len(batch))
 		var sessionHeader string
 		for _, item := range batch {
-			resp, sid := p.dispatchRPC(host, item)
+			resp, sid := p.dispatchRPC(host, req.Headers, item)
 			if sid != "" {
 				sessionHeader = sid
 			}
@@ -300,7 +419,7 @@ func (p *mcpBridgePlugin) handleMCPPost(host modelHost, req pluginapi.Management
 		}, "")
 	}
 
-	resp, sid := p.dispatchRPC(host, single)
+	resp, sid := p.dispatchRPC(host, req.Headers, single)
 	if resp == nil {
 		return pluginapi.ManagementResponse{StatusCode: http.StatusAccepted, Headers: http.Header{}}
 	}
@@ -320,7 +439,7 @@ func mcpJSONResponse(status int, payload any, sessionID string) pluginapi.Manage
 	}
 }
 
-func (p *mcpBridgePlugin) dispatchRPC(host modelHost, msg rpcRequest) (*rpcResponse, string) {
+func (p *mcpBridgePlugin) dispatchRPC(host modelHost, reqHeaders http.Header, msg rpcRequest) (*rpcResponse, string) {
 	if msg.JSONRPC != "2.0" {
 		id := msg.ID
 		if len(id) == 0 {
@@ -366,10 +485,14 @@ func (p *mcpBridgePlugin) dispatchRPC(host modelHost, msg rpcRequest) (*rpcRespo
 		return &rpcResponse{JSONRPC: "2.0", ID: msg.ID, Result: map[string]any{}}, ""
 
 	case "tools/list":
+		p.mu.Lock()
+		cfg := p.config
+		p.mu.Unlock()
+		snap := p.discoverCompanions(reqHeaders, false)
 		return &rpcResponse{
 			JSONRPC: "2.0",
 			ID:      msg.ID,
-			Result:  map[string]any{"tools": mcpToolDefinitions},
+			Result:  map[string]any{"tools": p.activeToolDefinitions(cfg, snap)},
 		}, ""
 
 	case "tools/call":
@@ -384,7 +507,7 @@ func (p *mcpBridgePlugin) dispatchRPC(host modelHost, msg rpcRequest) (*rpcRespo
 				Error:   &rpcError{Code: -32602, Message: "Invalid tools/call parameters"},
 			}, ""
 		}
-		result, err := p.executeMCPTool(host, params.Name, params.Arguments)
+		result, err := p.executeMCPTool(host, reqHeaders, params.Name, params.Arguments)
 		if err != nil {
 			return &rpcResponse{
 				JSONRPC: "2.0",
@@ -517,7 +640,7 @@ func (p *mcpBridgePlugin) invokeModel(host modelHost, model string, messages []m
 	return text, resolved, ms, nil
 }
 
-func (p *mcpBridgePlugin) executeMCPTool(host modelHost, name string, args map[string]any) (map[string]any, error) {
+func (p *mcpBridgePlugin) executeMCPTool(host modelHost, reqHeaders http.Header, name string, args map[string]any) (map[string]any, error) {
 	p.mu.Lock()
 	cfg := p.config
 	p.mu.Unlock()
@@ -534,13 +657,33 @@ func (p *mcpBridgePlugin) executeMCPTool(host modelHost, name string, args map[s
 			p.recordCall("list_models", "", ms, false, err.Error())
 			return nil, err
 		}
+		snap := p.discoverCompanions(reqHeaders, false)
+		seen := make(map[string]bool, len(models)+len(snap.LLMCouncil.Models)+len(snap.SmartAutoRouter.Models))
 		filter := strings.ToLower(stringArg(args, "filter"))
 		lines := make([]string, 0, len(models))
-		for _, m := range models {
-			if filter != "" && !strings.Contains(strings.ToLower(m.Model), filter) && !strings.Contains(strings.ToLower(m.Provider), filter) {
-				continue
+		addLine := func(modelID, provider string) {
+			key := strings.ToLower(modelID)
+			if modelID == "" || seen[key] {
+				return
 			}
-			lines = append(lines, fmt.Sprintf("- %s (%s)", m.Model, m.Provider))
+			seen[key] = true
+			if filter != "" && !strings.Contains(key, filter) && !strings.Contains(strings.ToLower(provider), filter) {
+				return
+			}
+			lines = append(lines, fmt.Sprintf("- %s (%s)", modelID, provider))
+		}
+		for _, m := range models {
+			addLine(m.Model, m.Provider)
+		}
+		if snap.LLMCouncil.State == companionStateAvailable {
+			for _, m := range snap.LLMCouncil.Models {
+				addLine(m, "plugin/llm-council")
+			}
+		}
+		if snap.SmartAutoRouter.State == companionStateAvailable {
+			for _, m := range snap.SmartAutoRouter.Models {
+				addLine(m, "plugin/smart-auto-router")
+			}
 		}
 		slices.Sort(lines)
 		p.recordCall("list_models", "", ms, true, filter)
@@ -555,14 +698,24 @@ func (p *mcpBridgePlugin) executeMCPTool(host modelHost, name string, args map[s
 			return nil, fmt.Errorf("missing required argument: prompt")
 		}
 		mode := stringArg(args, "mode")
-		model := cfg.CouncilModel
-		if mode == "fast" {
-			model = cfg.CouncilFastModel
+		preset := stringArg(args, "preset")
+		snap := p.discoverCompanions(reqHeaders, false)
+		customCouncil := !strings.EqualFold(cfg.CouncilModel, "council") || !strings.EqualFold(cfg.CouncilFastModel, "council-fast")
+		if snap.LLMCouncil.isUnavailable() && !customCouncil {
+			reason := "not installed"
+			if snap.LLMCouncil.State == companionStateDisabled {
+				reason = "disabled"
+			}
+			return nil, fmt.Errorf("ask_council requires the optional 'llm-council' plugin (currently %s) or a custom 'council_model' in mcp-bridge config. Install/enable 'llm-council' from the CLIProxyAPI Plugins Store, or use 'parallel_compare' or 'ask_model' directly", reason)
 		}
+		model := resolveCouncilModel(cfg, snap, mode, preset)
 		userContent := combinePromptContext(prompt, stringArg(args, "context"))
 		text, resolved, ms, err := p.invokeModel(host, model, []map[string]string{{"role": "user", "content": userContent}}, "", nil, 0)
 		p.recordCall("ask_council", resolved, ms, err == nil, prompt)
 		if err != nil {
+			if isModelUnavailableError(err) {
+				return nil, fmt.Errorf("model %q is unavailable (%v). If you want multi-model council deliberation, install/enable the optional 'llm-council' plugin or set 'council_model' in mcp-bridge config; otherwise use 'parallel_compare' or 'ask_model'", model, err)
+			}
 			return nil, err
 		}
 		return mcpTextResult(fmt.Sprintf("[CLIProxyAPI | requested=%s | resolved=%s | latency=%dms]\n\n%s", model, resolved, ms, text)), nil
@@ -572,9 +725,19 @@ func (p *mcpBridgePlugin) executeMCPTool(host modelHost, name string, args map[s
 		if subject == "" {
 			return nil, fmt.Errorf("missing required argument: subject")
 		}
-		model := stringArg(args, "reviewer_model")
+		explicitReviewer := stringArg(args, "reviewer_model")
+		model := explicitReviewer
 		if model == "" {
-			model = cfg.ReviewModel
+			snap := p.discoverCompanions(reqHeaders, false)
+			customReview := !strings.EqualFold(cfg.ReviewModel, "auto-review")
+			if snap.SmartAutoRouter.isUnavailable() && !customReview {
+				reason := "not installed"
+				if snap.SmartAutoRouter.State == companionStateDisabled {
+					reason = "disabled"
+				}
+				return nil, fmt.Errorf("cross_review defaults to 'auto-review', which requires the optional 'smart-auto-router' plugin (currently %s). Pass 'reviewer_model' explicitly (call list_models first) or set 'review_model' in mcp-bridge config", reason)
+			}
+			model = resolveRouterModel(cfg, snap, "review")
 		}
 		focus := stringArg(args, "focus")
 		sysPrompt := "You are a strict, adversarial senior software engineer performing a cross-family second-opinion review. Report ONLY concrete bugs, security vulnerabilities, race conditions, data loss risks, performance traps, and missed edge cases. Skip stylistic nitpicks and praise. Group findings by severity (Critical / High / Medium) with concise, actionable fixes."
@@ -588,6 +751,9 @@ func (p *mcpBridgePlugin) executeMCPTool(host modelHost, name string, args map[s
 		}, "claude-code-cross-review", nil, 0)
 		p.recordCall("cross_review", resolved, ms, err == nil, focus+" "+subject)
 		if err != nil {
+			if explicitReviewer == "" && isModelUnavailableError(err) {
+				return nil, fmt.Errorf("default reviewer model %q is unavailable (%v). Pass 'reviewer_model' explicitly, set 'review_model' in mcp-bridge config, or install/enable the optional 'smart-auto-router' plugin", model, err)
+			}
 			return nil, err
 		}
 		return mcpTextResult(fmt.Sprintf("[CLIProxyAPI | requested=%s | resolved=%s | latency=%dms]\n\n%s", model, resolved, ms, text)), nil
@@ -597,10 +763,17 @@ func (p *mcpBridgePlugin) executeMCPTool(host modelHost, name string, args map[s
 		if prompt == "" {
 			return nil, fmt.Errorf("missing required argument: prompt")
 		}
-		model := cfg.SmartRouterModel
-		if stringArg(args, "mode") == "max" {
-			model = cfg.SmartMaxModel
+		mode := stringArg(args, "mode")
+		snap := p.discoverCompanions(reqHeaders, false)
+		customRouter := !strings.EqualFold(cfg.SmartRouterModel, "smart-auto") || !strings.EqualFold(cfg.SmartMaxModel, "auto-max")
+		if snap.SmartAutoRouter.isUnavailable() && !customRouter {
+			reason := "not installed"
+			if snap.SmartAutoRouter.State == companionStateDisabled {
+				reason = "disabled"
+			}
+			return nil, fmt.Errorf("ask_smart_router requires the optional 'smart-auto-router' plugin (currently %s) or a custom 'smart_router_model' in mcp-bridge config. Install/enable 'smart-auto-router' from the CLIProxyAPI Plugins Store, or use 'ask_model' or 'ask_with_fallback' directly", reason)
 		}
+		model := resolveRouterModel(cfg, snap, mode)
 		if ovr := stringArg(args, "override"); ovr != "" {
 			prompt = ovr + " " + prompt
 		}
@@ -612,6 +785,9 @@ func (p *mcpBridgePlugin) executeMCPTool(host modelHost, name string, args map[s
 		text, resolved, ms, err := p.invokeModel(host, model, []map[string]string{{"role": "user", "content": userContent}}, sid, nil, 0)
 		p.recordCall("ask_smart_router", resolved, ms, err == nil, prompt)
 		if err != nil {
+			if isModelUnavailableError(err) {
+				return nil, fmt.Errorf("model %q is unavailable (%v). Install/enable the optional 'smart-auto-router' plugin or set 'smart_router_model' in mcp-bridge config; otherwise use 'ask_model' or 'ask_with_fallback'", model, err)
+			}
 			return nil, err
 		}
 		return mcpTextResult(fmt.Sprintf("[CLIProxyAPI | requested=%s | resolved=%s | latency=%dms]\n\n%s", model, resolved, ms, text)), nil
@@ -641,6 +817,125 @@ func (p *mcpBridgePlugin) executeMCPTool(host modelHost, name string, args map[s
 			return nil, err
 		}
 		return mcpTextResult(fmt.Sprintf("[CLIProxyAPI | requested=%s | resolved=%s | latency=%dms]\n\n%s", model, resolved, ms, text)), nil
+
+	case "ask_with_fallback":
+		prompt := stringArg(args, "prompt")
+		models := stringSliceArg(args, "models")
+		system := stringArg(args, "system")
+		temp := optionalFloatArg(args, "temperature")
+		maxTok := optionalIntArg(args, "max_tokens", 0)
+		timeoutSec := optionalIntArg(args, "timeout_seconds", defaultToolTimeoutSeconds)
+		res, err := p.runAskWithFallback(context.Background(), host, prompt, models, system, temp, maxTok, time.Duration(timeoutSec)*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		return mcpJSONResult(res), nil
+
+	case "parallel_compare":
+		prompt := stringArg(args, "prompt")
+		models := stringSliceArg(args, "models")
+		system := stringArg(args, "system")
+		temp := optionalFloatArg(args, "temperature")
+		maxTok := optionalIntArg(args, "max_tokens", 0)
+		timeoutSec := optionalIntArg(args, "timeout_seconds", defaultToolTimeoutSeconds)
+		includeDiff := optionalBoolArg(args, "include_diff", true)
+		res, err := p.runParallelCompare(context.Background(), host, prompt, models, system, temp, maxTok, time.Duration(timeoutSec)*time.Second, includeDiff)
+		if err != nil {
+			return nil, err
+		}
+		return mcpJSONResult(res), nil
+
+	case "handoff_save":
+		started := time.Now()
+		if p.handoffs == nil {
+			return nil, fmt.Errorf("handoff store is unavailable")
+		}
+		rawCtx, _ := args["context"].(string)
+		in := handoffInput{
+			ID:        stringArg(args, "id"),
+			Title:     stringArg(args, "title"),
+			Summary:   stringArg(args, "summary"),
+			Source:    stringArg(args, "source"),
+			Target:    stringArg(args, "target"),
+			Decisions: stringSliceArg(args, "decisions"),
+			NextSteps: stringSliceArg(args, "next_steps"),
+			Files:     stringSliceArg(args, "files"),
+			Tags:      stringSliceArg(args, "tags"),
+			Context:   rawCtx,
+		}
+		rec, _, err := p.handoffs.Save(in)
+		p.recordCall("handoff_save", rec.ID, time.Since(started).Milliseconds(), err == nil, in.Title)
+		if err != nil {
+			return nil, err
+		}
+		return mcpJSONResult(rec), nil
+
+	case "handoff_get":
+		started := time.Now()
+		if p.handoffs == nil {
+			return nil, fmt.Errorf("handoff store is unavailable")
+		}
+		id := stringArg(args, "id")
+		tag := stringArg(args, "tag")
+		source := stringArg(args, "source")
+		rec, ok := p.handoffs.Get(id, tag, source)
+		p.recordCall("handoff_get", id, time.Since(started).Milliseconds(), ok, id)
+		if !ok {
+			return nil, fmt.Errorf("handoff not found")
+		}
+		return mcpJSONResult(handoffGetResponse{
+			handoffRecord: rec,
+			Markdown:      formatHandoffMarkdown(rec),
+		}), nil
+
+	case "handoff_list":
+		started := time.Now()
+		if p.handoffs == nil {
+			return nil, fmt.Errorf("handoff store is unavailable")
+		}
+		tag := stringArg(args, "tag")
+		source := stringArg(args, "source")
+		limit := optionalIntArg(args, "limit", defaultHandoffListLimit)
+		items := p.handoffs.List(tag, source, limit)
+		p.recordCall("handoff_list", "", time.Since(started).Milliseconds(), true, fmt.Sprintf("count=%d", len(items)))
+		return mcpJSONResult(map[string]any{
+			"count":    len(items),
+			"handoffs": items,
+		}), nil
+
+	case "handoff_delete":
+		started := time.Now()
+		if p.handoffs == nil {
+			return nil, fmt.Errorf("handoff store is unavailable")
+		}
+		id := stringArg(args, "id")
+		clearAll := optionalBoolArg(args, "clear_all", false)
+		if !clearAll && id == "" {
+			return nil, fmt.Errorf("must specify id or clear_all: true")
+		}
+		if clearAll {
+			deleted, err := p.handoffs.ClearAll()
+			p.recordCall("handoff_delete", "all", time.Since(started).Milliseconds(), err == nil, fmt.Sprintf("deleted=%d", deleted))
+			if err != nil {
+				return nil, err
+			}
+			return mcpJSONResult(map[string]any{
+				"deleted":   deleted,
+				"clear_all": true,
+			}), nil
+		}
+		deleted, err := p.handoffs.Delete(id)
+		p.recordCall("handoff_delete", id, time.Since(started).Milliseconds(), err == nil && deleted, id)
+		if err != nil {
+			return nil, err
+		}
+		if !deleted {
+			return nil, fmt.Errorf("handoff not found: %s", id)
+		}
+		return mcpJSONResult(map[string]any{
+			"deleted": 1,
+			"id":      id,
+		}), nil
 
 	default:
 		return nil, fmt.Errorf("unknown tool: %s", name)

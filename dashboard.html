@@ -10,42 +10,87 @@
     color-scheme: light dark;
     --bg: #efece5; --card: #fbfaf6; --card-alt: #f3f0e8; --border: #dcd7cc;
     --text: #16161a; --muted: #525158; --accent: #0e3f66; --accent-contrast: #ffffff;
-    --green: #165f3f; --danger: #b42318;
+    --green: #165f3f; --danger: #b42318; --pill-bg: #e7e2d7;
     accent-color: var(--accent);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-host-theme="light"]):not([data-host-theme="white"]) {
       --bg: #0d1117; --card: #161b22; --card-alt: #0b0f14; --border: #30363d;
       --text: #e6edf3; --muted: #8b949e; --accent: #79c0ff; --accent-contrast: #0d1117;
-      --green: #7ee787; --danger: #ff7b72;
+      --green: #7ee787; --danger: #ff7b72; --pill-bg: #21262d;
     }
   }
-  :root[data-host-theme="white"] { color-scheme: light; --bg: #f6f7f9; --card: #ffffff; --card-alt: #f2f4f7; --border: #dfe3ea; }
+  :root[data-host-theme="white"] { color-scheme: light; --bg: #f6f7f9; --card: #ffffff; --card-alt: #f2f4f7; --border: #dfe3ea; --pill-bg: #e8ecf2; }
   :root[data-host-theme="light"] { color-scheme: light; }
   :root[data-host-theme="dark"] {
     color-scheme: dark;
     --bg: #0d1117; --card: #161b22; --card-alt: #0b0f14; --border: #30363d;
     --text: #e6edf3; --muted: #8b949e; --accent: #79c0ff; --accent-contrast: #0d1117;
-    --green: #7ee787; --danger: #ff7b72;
+    --green: #7ee787; --danger: #ff7b72; --pill-bg: #21262d;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); padding: 20px 24px 60px; }
-  .header { padding-right: 196px; margin-bottom: 16px; }
+  .header { padding-right: 196px; margin-bottom: 14px; }
   h1 { margin: 0 0 4px; font-size: 20px; }
   .sub { color: var(--muted); font-size: 13px; }
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
   .panel h2 { margin: 0 0 10px; font-size: 15px; }
-  .auth-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .panel-head h2 { margin: 0; }
+  .auth-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
   .auth-bar input { flex: 1; min-width: 220px; background: var(--card-alt); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
-  .btn { padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--card-alt); color: var(--text); cursor: pointer; font-size: 12px; font-weight: 500; }
+  .tabs { display: flex; justify-content: flex-start; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); margin-bottom: 16px; padding-right: 196px; }
+  .tabs [role="tab"] { position: relative; flex: none; background: transparent; border: none; color: var(--muted); cursor: pointer; padding: 9px 14px; font-size: 13px; font-weight: 500; font-family: inherit; white-space: nowrap; }
+  .tabs [role="tab"]:hover { color: var(--text); }
+  .tabs [role="tab"][aria-selected="true"] { color: var(--accent); }
+  .tabs [role="tab"][aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--accent); }
+  .badge { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px; font-size: 11px; background: var(--pill-bg); color: var(--muted); }
+  .tabs [role="tab"][aria-selected="true"] .badge { color: var(--accent); }
+  .btn { padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--card-alt); color: var(--text); cursor: pointer; font-size: 12px; font-weight: 500; font-family: inherit; }
   .btn.primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); font-weight: 600; }
-  pre { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12.5px; overflow-x: auto; margin: 8px 0 0; }
+  .btn.danger { color: var(--danger); border-color: var(--danger); }
+  .btn.sm { padding: 4px 9px; font-size: 11.5px; }
+  pre { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12.5px; overflow-x: auto; margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
   th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .ok { color: var(--green); }
   .err { color: var(--danger); }
+  .muted { color: var(--muted); }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--pill-bg); color: var(--text); border: 1px solid var(--border); }
+  .pill.accent { color: var(--accent); border-color: var(--accent); background: transparent; }
+  .pill.ok { color: var(--green); border-color: var(--green); background: transparent; }
+  .pill.muted { color: var(--muted); border-color: var(--border); background: transparent; }
+  .pill.warn { color: #d97706; border-color: #d97706; background: transparent; }
+  .companion-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .companion-card { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .companion-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .companion-models { display: flex; flex-wrap: wrap; gap: 4px; }
+  .meta-line { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .form-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .form-grid .field, .form-grid-2 .field { margin-bottom: 0; }
+  .field label { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+  .field input, .field textarea { width: 100%; background: var(--card-alt); border: 1px solid var(--border); color: var(--text); padding: 7px 10px; border-radius: 6px; font-size: 13px; font-family: inherit; }
+  .field textarea { resize: vertical; min-height: 68px; line-height: 1.4; }
+  .form-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .handoff-list { display: flex; flex-direction: column; gap: 10px; }
+  .handoff-item { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .handoff-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .handoff-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .handoff-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .handoff-preview { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .handoff-actions { display: flex; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 0; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog:modal { overscroll-behavior: contain; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.55); overflow: hidden; overscroll-behavior: contain; }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .dlg-head h1 { font-size: 16px; margin: 0; }
+  .dlg-body { padding: 14px 16px; overflow-y: auto; flex: 1; }
+  .dlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
 </style>
 </head>
 <body>
@@ -55,32 +100,153 @@
   </div>
 
   <div class="auth-bar">
-    <span class="mono" style="color:var(--muted);">Management Key:</span>
-    <input type="password" id="mgmtKey" placeholder="CLIProxyAPI management key" />
-    <button class="btn primary" onclick="connectKey()">Connect</button>
-    <span class="mono" id="connStatus" style="color:var(--muted);"></span>
+    <span class="mono muted">Management Key:</span>
+    <input type="password" id="mgmtKey" placeholder="CLIProxyAPI management key" aria-label="CLIProxyAPI management key" />
+    <button type="button" class="btn primary" id="connectBtn">Connect</button>
+    <span class="mono muted" id="connStatus"></span>
   </div>
 
-  <div class="panel">
-    <h2>Claude Code Quick Connect</h2>
-    <div class="mono" style="color:var(--muted);">Endpoint: <strong id="endpointUrl"></strong></div>
-    <pre id="claudeCmd"></pre>
-    <div style="margin-top:8px;">
-      <button class="btn primary" onclick="copyCmd()">Copy Claude Code Command</button>
+  <div class="tabs" role="tablist" aria-label="MCP Bridge sections">
+    <button type="button" role="tab" id="tab-overview" aria-selected="true" tabindex="0">Overview</button>
+    <button type="button" role="tab" id="tab-handoffs" aria-selected="false" tabindex="-1">Handoffs <span class="badge" id="handoffTabCount">0</span></button>
+    <button type="button" role="tab" id="tab-tools" aria-selected="false" tabindex="-1">Tools <span class="badge" id="toolTabCount">11</span></button>
+  </div>
+
+  <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+    <div class="panel">
+      <h2>Claude Code Quick Connect</h2>
+      <div class="mono muted">Endpoint: <strong id="endpointUrl"></strong></div>
+      <pre id="claudeCmd"></pre>
+      <div style="margin-top:8px;">
+        <button type="button" class="btn primary" id="copyCmdBtn">Copy Claude Code Command</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Recent MCP Tool Calls</h2>
+      <table>
+        <thead><tr><th>Time</th><th>Tool</th><th>Model</th><th>Latency</th><th>Status</th><th>Preview</th></tr></thead>
+        <tbody id="callRows"><tr><td colspan="6" class="mono muted">No MCP tool calls yet.</td></tr></tbody>
+      </table>
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Recent MCP Tool Calls</h2>
-    <table>
-      <thead><tr><th>Time</th><th>Tool</th><th>Model</th><th>Latency</th><th>Status</th><th>Preview</th></tr></thead>
-      <tbody id="callRows"><tr><td colspan="6" class="mono" style="color:var(--muted);">No MCP tool calls yet.</td></tr></tbody>
-    </table>
+  <div role="tabpanel" id="panel-handoffs" aria-labelledby="tab-handoffs" hidden>
+    <div class="panel">
+      <h2>New Handoff</h2>
+      <div class="meta-line" id="handoffConfigMeta">
+        <span>Store: <span class="mono" id="handoffStorePath">-</span></span>
+        <span>Max: <span class="mono" id="handoffMaxCount">50</span></span>
+        <span class="err mono" id="handoffStoreNote" hidden></span>
+      </div>
+      <form id="handoffForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="hfTitle">Title *</label>
+            <input type="text" id="hfTitle" required placeholder="e.g. Auth middleware refactor" />
+          </div>
+          <div class="field">
+            <label for="hfSource">Source</label>
+            <input type="text" id="hfSource" placeholder="pi-desktop, claude-code, webui" value="webui" />
+          </div>
+          <div class="field">
+            <label for="hfTarget">Target</label>
+            <input type="text" id="hfTarget" placeholder="claude-code, pi-desktop" />
+          </div>
+          <div class="field">
+            <label for="hfTags">Tags (comma-separated)</label>
+            <input type="text" id="hfTags" placeholder="auth, backend" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="hfSummary">Summary *</label>
+          <textarea id="hfSummary" required placeholder="Paste a concise session summary or state snapshot..."></textarea>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="hfDecisions">Decisions (one per line)</label>
+            <textarea id="hfDecisions" placeholder="Use atomic write+rename&#10;Keep defaults backward-compatible"></textarea>
+          </div>
+          <div class="field">
+            <label for="hfNextSteps">Next Steps (one per line)</label>
+            <textarea id="hfNextSteps" placeholder="Add integration test&#10;Review edge cases"></textarea>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn primary">Save Handoff</button>
+          <span class="mono muted" id="handoffFormStatus"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Saved Handoffs (<span id="handoffListCount">0</span>)</h2>
+        <button type="button" class="btn sm" id="refreshHandoffsBtn">Refresh</button>
+      </div>
+      <div class="handoff-list" id="handoffList">
+        <div class="mono muted">No saved handoffs yet.</div>
+      </div>
+    </div>
   </div>
+
+  <div role="tabpanel" id="panel-tools" aria-labelledby="tab-tools" hidden>
+    <div class="panel">
+      <div class="companion-head" style="margin-bottom:10px;">
+        <h2 style="margin:0;">Optional Companion Plugins</h2>
+        <button type="button" class="btn sm" id="refreshCompanionsBtn">Refresh</button>
+      </div>
+      <div class="meta-line" id="companionMeta" style="margin-bottom:10px;">Discovered automatically via <span class="mono">effective-config</span>. Tools for missing companions are hidden from MCP <span class="mono">tools/list</span>.</div>
+      <div class="companion-grid" id="companionGrid">
+        <div class="companion-card">
+          <div class="companion-head"><span class="mono" style="font-weight:600;">llm-council</span><span class="pill muted">checking…</span></div>
+          <div class="muted" style="font-size:12px;">Enables <span class="mono">ask_council</span> and auto-registers presets.</div>
+        </div>
+        <div class="companion-card">
+          <div class="companion-head"><span class="mono" style="font-weight:600;">smart-auto-router</span><span class="pill muted">checking…</span></div>
+          <div class="muted" style="font-size:12px;">Enables <span class="mono">ask_smart_router</span> and default <span class="mono">auto-review</span>.</div>
+        </div>
+      </div>
+      <h2 id="toolsHeading">Exposed MCP Tools (11)</h2>
+      <table>
+        <thead><tr><th>Tool</th><th>Category</th><th>Status</th><th>Description</th><th>Key Arguments</th></tr></thead>
+        <tbody>
+          <tr data-tool="list_models"><td class="mono">list_models</td><td><span class="pill">Models</span></td><td><span class="pill ok">active</span></td><td>List all live models registered in CLIProxyAPI (including discovered companion virtual models).</td><td class="mono muted">filter?</td></tr>
+          <tr data-tool="ask_council"><td class="mono">ask_council</td><td><span class="pill">Models</span></td><td><span class="pill ok" data-tool-status="ask_council">active</span></td><td>Consult the multi-model LLM Council (full, fast, or any discovered preset).</td><td class="mono muted">prompt, context?, mode?, preset?</td></tr>
+          <tr data-tool="cross_review"><td class="mono">cross_review</td><td><span class="pill">Models</span></td><td><span class="pill ok" data-tool-status="cross_review">active</span></td><td>Adversarial second-family code, diff, or plan review.</td><td class="mono muted">subject, focus?, reviewer_model?</td></tr>
+          <tr data-tool="ask_smart_router"><td class="mono">ask_smart_router</td><td><span class="pill">Models</span></td><td><span class="pill ok" data-tool-status="ask_smart_router">active</span></td><td>Route prompts via Smart Auto Router with optional overrides.</td><td class="mono muted">prompt, mode?, override?, session_id?</td></tr>
+          <tr data-tool="ask_model"><td class="mono">ask_model</td><td><span class="pill">Models</span></td><td><span class="pill ok">active</span></td><td>Query any specific CLIProxyAPI model ID directly.</td><td class="mono muted">model, prompt, system_prompt?, temperature?, max_tokens?</td></tr>
+          <tr data-tool="ask_with_fallback"><td class="mono">ask_with_fallback</td><td><span class="pill accent">Compare</span></td><td><span class="pill ok">active</span></td><td>Try an ordered list of models until the first succeeds; returns attempts summary.</td><td class="mono muted">prompt, models[], system?, timeout_seconds?</td></tr>
+          <tr data-tool="parallel_compare"><td class="mono">parallel_compare</td><td><span class="pill accent">Compare</span></td><td><span class="pill ok">active</span></td><td>Query 2–6 models concurrently with timings, pairwise cosine similarity, and line diff.</td><td class="mono muted">prompt, models[], include_diff?, timeout_seconds?</td></tr>
+          <tr data-tool="handoff_save"><td class="mono">handoff_save</td><td><span class="pill accent">Handoff</span></td><td><span class="pill ok">active</span></td><td>Create or update a persisted session handoff record.</td><td class="mono muted">title, summary, id?, source?, target?, decisions?, next_steps?, files?, tags?, context?</td></tr>
+          <tr data-tool="handoff_get"><td class="mono">handoff_get</td><td><span class="pill accent">Handoff</span></td><td><span class="pill ok">active</span></td><td>Fetch a handoff by ID or latest (with optional tag/source filter) plus Markdown.</td><td class="mono muted">id?, tag?, source?</td></tr>
+          <tr data-tool="handoff_list"><td class="mono">handoff_list</td><td><span class="pill accent">Handoff</span></td><td><span class="pill ok">active</span></td><td>List saved handoffs newest-first as compact summaries.</td><td class="mono muted">tag?, source?, limit?</td></tr>
+          <tr data-tool="handoff_delete"><td class="mono">handoff_delete</td><td><span class="pill accent">Handoff</span></td><td><span class="pill ok">active</span></td><td>Delete a single handoff by ID or clear all saved handoffs.</td><td class="mono muted">id?, clear_all?</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <dialog id="handoffDialog" closedby="any" aria-labelledby="handoffDialogTitle">
+    <div class="dlg-head">
+      <h1 id="handoffDialogTitle">Handoff</h1>
+      <form method="dialog">
+        <button type="submit" class="btn sm" autofocus>Close</button>
+      </form>
+    </div>
+    <div class="dlg-body">
+      <div class="meta-line" id="handoffDialogMeta"></div>
+      <pre id="handoffDialogBody"></pre>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn primary sm" id="handoffDialogCopy">Copy Markdown</button>
+    </div>
+  </dialog>
 
 <script>
 'use strict';
 const STATUS_API = '/v0/management/plugins/mcp-bridge/status';
+const HANDOFFS_API = '/v0/management/plugins/mcp-bridge/handoffs';
 let mgmtKey = sessionStorage.getItem('cpa_mcp_bridge_key') || sessionStorage.getItem('cpa_llm_council_mgmt_key') || localStorage.getItem('cpa_management_key') || '';
 const endpoint = `${window.location.origin}/v0/management/mcp`;
 document.getElementById('endpointUrl').textContent = endpoint;
@@ -88,49 +254,391 @@ const cmdText = `claude mcp add --transport http --scope user cliproxy \\\n  ${e
 document.getElementById('claudeCmd').textContent = cmdText;
 document.getElementById('mgmtKey').value = mgmtKey;
 
-function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function connectKey() {
+let currentDialogMarkdown = '';
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function authHeaders(extra) {
+  const h = Object.assign({}, extra || {});
+  if (mgmtKey) h.Authorization = 'Bearer ' + mgmtKey;
+  return h;
+}
+
+async function copyText(text, btn) {
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch {}
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      ta.remove();
+    } catch {}
+  }
+  if (btn && ok) {
+    const prev = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = prev; }, 1200);
+  }
+  return ok;
+}
+
+function formatTime(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+}
+
+function splitLines(val) {
+  return String(val || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+}
+
+function splitTags(val) {
+  return String(val || '').split(',').map(s => s.trim()).filter(Boolean);
+}
+
+function updateHandoffStoreMeta(storePath, maxCount, note) {
+  if (storePath !== undefined) document.getElementById('handoffStorePath').textContent = storePath || '(in-memory)';
+  if (maxCount !== undefined && maxCount !== null) document.getElementById('handoffMaxCount').textContent = String(maxCount);
+  const noteEl = document.getElementById('handoffStoreNote');
+  if (note) {
+    noteEl.textContent = note;
+    noteEl.hidden = false;
+  } else {
+    noteEl.textContent = '';
+    noteEl.hidden = true;
+  }
+}
+
+async function connectKey() {
   mgmtKey = document.getElementById('mgmtKey').value.trim();
   if (mgmtKey) sessionStorage.setItem('cpa_mcp_bridge_key', mgmtKey);
   else sessionStorage.removeItem('cpa_mcp_bridge_key');
-  refresh();
+  await refresh();
+  await loadHandoffs();
 }
-function copyCmd() {
-  navigator.clipboard?.writeText(cmdText);
-}
-async function refresh() {
+
+async function refresh(forceCompanions = false) {
   try {
-    const headers = mgmtKey ? { Authorization: 'Bearer ' + mgmtKey } : {};
-    const res = await fetch(STATUS_API, { headers });
+    const url = forceCompanions ? `${STATUS_API}?refresh=1` : STATUS_API;
+    const res = await fetch(url, { headers: authHeaders() });
     const st = document.getElementById('connStatus');
     if (res.status === 401) { st.className = 'mono err'; st.textContent = '401 — Enter management key'; return; }
     if (!res.ok) return;
     const data = await res.json();
     st.className = 'mono ok';
     st.textContent = `Connected (${data.active_sessions || 0} MCP sessions)`;
+    if (typeof data.handoff_count === 'number') {
+      document.getElementById('handoffTabCount').textContent = String(data.handoff_count);
+    }
+    if (typeof data.tool_count === 'number') {
+      const total = typeof data.total_tool_count === 'number' ? data.total_tool_count : data.tool_count;
+      document.getElementById('toolTabCount').textContent = data.tool_count < total ? `${data.tool_count}/${total}` : String(data.tool_count);
+      const heading = document.getElementById('toolsHeading');
+      if (heading) heading.textContent = data.tool_count < total ? `Exposed MCP Tools (${data.tool_count} of ${total} active)` : `Exposed MCP Tools (${total})`;
+    }
+    if (data.companions) {
+      renderCompanions(data.companions, data.active_tools || [], data.config || {});
+    }
+    if (data.config) {
+      updateHandoffStoreMeta(data.config.handoff_store_path, data.config.max_handoffs, data.handoff_note || '');
+    }
     const calls = data.calls || [];
     document.getElementById('callRows').innerHTML = calls.slice().reverse().map(c =>
       `<tr>
-        <td class="mono">${new Date(c.ts).toLocaleTimeString()}</td>
+        <td class="mono">${esc(new Date(c.ts).toLocaleTimeString())}</td>
         <td class="mono">${esc(c.tool)}</td>
         <td class="mono">${esc(c.model || '-')}</td>
-        <td class="mono">${c.latency_ms}ms</td>
+        <td class="mono">${esc(c.latency_ms)}ms</td>
         <td class="mono ${c.ok ? 'ok' : 'err'}">${c.ok ? 'OK' : 'ERR'}</td>
-        <td class="mono" style="color:var(--muted);">${esc(c.preview)}</td>
+        <td class="mono muted">${esc(c.preview)}</td>
       </tr>`
-    ).join('') || '<tr><td colspan="6" class="mono" style="color:var(--muted);">No MCP tool calls yet.</td></tr>';
+    ).join('') || '<tr><td colspan="6" class="mono muted">No MCP tool calls yet.</td></tr>';
   } catch {}
 }
+
+function renderHandoffs(items) {
+  const listEl = document.getElementById('handoffList');
+  document.getElementById('handoffListCount').textContent = String(items.length);
+  document.getElementById('handoffTabCount').textContent = String(items.length);
+  if (!items.length) {
+    listEl.innerHTML = '<div class="mono muted">No saved handoffs yet.</div>';
+    return;
+  }
+  listEl.innerHTML = items.map(item => {
+    const route = item.source && item.target
+      ? `${item.source} \u2192 ${item.target}`
+      : (item.source || item.target || '');
+    const routePill = route ? `<span class="pill accent">${esc(route)}</span>` : '';
+    const tagPills = (item.tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('');
+    return `<div class="handoff-item">
+      <div class="handoff-top">
+        <div>
+          <div class="handoff-title">${esc(item.title)}</div>
+          <div class="handoff-pills">
+            ${routePill}${tagPills}
+            <span class="mono muted">${esc(formatTime(item.updated_at))}</span>
+            <span class="mono muted">${esc(item.id)}</span>
+          </div>
+          <div class="handoff-preview">${esc(item.summary_preview || '')}</div>
+        </div>
+        <div class="handoff-actions">
+          <button type="button" class="btn sm" data-action="copy" data-id="${esc(item.id)}">Copy Markdown</button>
+          <button type="button" class="btn sm" data-action="view" data-id="${esc(item.id)}">View</button>
+          <button type="button" class="btn sm danger" data-action="delete" data-id="${esc(item.id)}">Delete</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function loadHandoffs() {
+  const listEl = document.getElementById('handoffList');
+  try {
+    const res = await fetch(HANDOFFS_API + '?limit=50', { headers: authHeaders() });
+    if (res.status === 401) {
+      listEl.innerHTML = '<div class="mono err">401 — Enter management key to load handoffs.</div>';
+      return;
+    }
+    if (!res.ok) {
+      listEl.innerHTML = `<div class="mono err">Failed to load handoffs (HTTP ${res.status}).</div>`;
+      return;
+    }
+    const data = await res.json();
+    updateHandoffStoreMeta(data.store_path, data.max_handoffs, data.note || '');
+    renderHandoffs(data.handoffs || []);
+  } catch {
+    listEl.innerHTML = '<div class="mono err">Unable to reach handoffs endpoint.</div>';
+  }
+}
+
+async function fetchHandoffDetail(id) {
+  const res = await fetch(`${HANDOFFS_API}?id=${encodeURIComponent(id)}`, { headers: authHeaders() });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json();
+}
+
+async function handleHandoffSubmit(e) {
+  e.preventDefault();
+  const statusEl = document.getElementById('handoffFormStatus');
+  const payload = {
+    title: document.getElementById('hfTitle').value.trim(),
+    source: document.getElementById('hfSource').value.trim(),
+    target: document.getElementById('hfTarget').value.trim(),
+    tags: splitTags(document.getElementById('hfTags').value),
+    summary: document.getElementById('hfSummary').value.trim(),
+    decisions: splitLines(document.getElementById('hfDecisions').value),
+    next_steps: splitLines(document.getElementById('hfNextSteps').value),
+  };
+  if (!payload.title || !payload.summary) {
+    statusEl.className = 'mono err';
+    statusEl.textContent = 'Title and summary are required.';
+    return;
+  }
+  statusEl.className = 'mono muted';
+  statusEl.textContent = 'Saving...';
+  try {
+    const res = await fetch(HANDOFFS_API, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      statusEl.className = 'mono err';
+      statusEl.textContent = data.error || `Save failed (HTTP ${res.status})`;
+      return;
+    }
+    document.getElementById('hfTitle').value = '';
+    document.getElementById('hfTarget').value = '';
+    document.getElementById('hfTags').value = '';
+    document.getElementById('hfSummary').value = '';
+    document.getElementById('hfDecisions').value = '';
+    document.getElementById('hfNextSteps').value = '';
+    statusEl.className = 'mono ok';
+    statusEl.textContent = `Saved (${data.id || 'ok'})`;
+    await loadHandoffs();
+  } catch {
+    statusEl.className = 'mono err';
+    statusEl.textContent = 'Network error while saving.';
+  }
+}
+
+async function handleHandoffAction(e) {
+  const btn = e.target.closest('button[data-action][data-id]');
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+  if (!id) return;
+  if (action === 'copy') {
+    try {
+      const detail = await fetchHandoffDetail(id);
+      await copyText(detail.markdown || '', btn);
+    } catch {
+      btn.textContent = 'Error';
+      setTimeout(() => { btn.textContent = 'Copy Markdown'; }, 1200);
+    }
+  } else if (action === 'view') {
+    try {
+      const detail = await fetchHandoffDetail(id);
+      currentDialogMarkdown = detail.markdown || '';
+      document.getElementById('handoffDialogTitle').textContent = detail.title || id;
+      const metaParts = [detail.id, formatTime(detail.updated_at)];
+      if (detail.source) metaParts.push('from ' + detail.source);
+      if (detail.target) metaParts.push('to ' + detail.target);
+      document.getElementById('handoffDialogMeta').textContent = metaParts.join(' · ');
+      document.getElementById('handoffDialogBody').textContent = currentDialogMarkdown;
+      document.getElementById('handoffDialog').showModal();
+    } catch {}
+  } else if (action === 'delete') {
+    try {
+      const res = await fetch(`${HANDOFFS_API}?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      if (res.ok) await loadHandoffs();
+    } catch {}
+  }
+}
+
+// Accessible left-aligned tabs
+const tabs = Array.from(document.querySelectorAll('.tabs [role="tab"]'));
+const tabPanels = new Map([
+  ['tab-overview', document.getElementById('panel-overview')],
+  ['tab-handoffs', document.getElementById('panel-handoffs')],
+  ['tab-tools', document.getElementById('panel-tools')],
+]);
+
+function selectTab(tab, moveFocus) {
+  for (const t of tabs) {
+    const active = t === tab;
+    t.setAttribute('aria-selected', active ? 'true' : 'false');
+    t.tabIndex = active ? 0 : -1;
+    const panel = tabPanels.get(t.id);
+    if (panel) panel.hidden = !active;
+  }
+  if (moveFocus) tab.focus();
+  tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (tab.id === 'tab-handoffs') loadHandoffs();
+}
+
+for (const tab of tabs) {
+  tab.addEventListener('click', () => selectTab(tab, false));
+  tab.addEventListener('keydown', (e) => {
+    const idx = tabs.indexOf(tab);
+    if (e.key === 'ArrowRight') { e.preventDefault(); selectTab(tabs[(idx + 1) % tabs.length], true); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); selectTab(tabs[(idx - 1 + tabs.length) % tabs.length], true); }
+    else if (e.key === 'Home') { e.preventDefault(); selectTab(tabs[0], true); }
+    else if (e.key === 'End') { e.preventDefault(); selectTab(tabs[tabs.length - 1], true); }
+  });
+}
+
+// Light-dismiss fallback for <dialog closedby="any">
+const handoffDialog = document.getElementById('handoffDialog');
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const isOutside = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  handoffDialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e, handoffDialog); });
+  handoffDialog.addEventListener('pointerup', (e) => { if (pressedOutside && isOutside(e, handoffDialog)) handoffDialog.close(); });
+}
+
+document.getElementById('connectBtn').addEventListener('click', connectKey);
+document.getElementById('mgmtKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') connectKey(); });
+document.getElementById('copyCmdBtn').addEventListener('click', (e) => copyText(cmdText, e.currentTarget));
+document.getElementById('handoffForm').addEventListener('submit', handleHandoffSubmit);
+document.getElementById('handoffList').addEventListener('click', handleHandoffAction);
+function companionBadge(state) {
+  if (state === 'available') return '<span class="pill ok">installed</span>';
+  if (state === 'disabled') return '<span class="pill warn">disabled</span>';
+  if (state === 'not_installed') return '<span class="pill muted">optional · not installed</span>';
+  return '<span class="pill muted">unknown</span>';
+}
+
+function renderCompanions(companions, activeTools, cfg) {
+  const grid = document.getElementById('companionGrid');
+  if (!grid) return;
+  const activeSet = new Set(activeTools);
+  const cards = [
+    { key: 'llm_council', fallbackName: 'llm-council', hint: 'Enables ask_council and auto-registers presets.' },
+    { key: 'smart_auto_router', fallbackName: 'smart-auto-router', hint: 'Enables ask_smart_router and default auto-review.' },
+  ].map(({ key, fallbackName, hint }) => {
+    const c = companions[key] || { plugin_id: fallbackName, state: 'unknown' };
+    const models = (c.models || []).map(m => `<span class="pill mono">${esc(m)}</span>`).join('');
+    const note = c.note ? `<div class="muted" style="font-size:11.5px;">${esc(c.note)}</div>` : '';
+    return `<div class="companion-card">
+      <div class="companion-head"><span class="mono" style="font-weight:600;">${esc(c.plugin_id || fallbackName)}</span>${companionBadge(c.state)}</div>
+      <div class="muted" style="font-size:12px;">${esc(hint)}</div>
+      ${models ? `<div class="companion-models">${models}</div>` : ''}
+      ${note}
+    </div>`;
+  });
+  grid.innerHTML = cards.join('');
+
+  const councilPill = document.querySelector('[data-tool-status="ask_council"]');
+  if (councilPill) {
+    const on = activeSet.has('ask_council');
+    councilPill.className = on ? 'pill ok' : 'pill muted';
+    councilPill.textContent = on ? 'active' : 'hidden (optional)';
+  }
+  const routerPill = document.querySelector('[data-tool-status="ask_smart_router"]');
+  if (routerPill) {
+    const on = activeSet.has('ask_smart_router');
+    routerPill.className = on ? 'pill ok' : 'pill muted';
+    routerPill.textContent = on ? 'active' : 'hidden (optional)';
+  }
+  const reviewPill = document.querySelector('[data-tool-status="cross_review"]');
+  if (reviewPill) {
+    const routerState = (companions.smart_auto_router && companions.smart_auto_router.state) || 'unknown';
+    const customReview = cfg.review_model && String(cfg.review_model).toLowerCase() !== 'auto-review';
+    if ((routerState === 'not_installed' || routerState === 'disabled') && !customReview) {
+      reviewPill.className = 'pill warn';
+      reviewPill.textContent = 'pass reviewer_model';
+    } else {
+      reviewPill.className = 'pill ok';
+      reviewPill.textContent = 'active';
+    }
+  }
+}
+
+document.getElementById('refreshHandoffsBtn').addEventListener('click', loadHandoffs);
+document.getElementById('refreshCompanionsBtn').addEventListener('click', () => refresh(true));
+document.getElementById('handoffDialogCopy').addEventListener('click', (e) => copyText(currentDialogMarkdown, e.currentTarget));
+
 function applyHostTheme() {
   let theme = '';
   try {
-    const pr = window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement;
+    const pd = window.parent && window.parent !== window && window.parent.document;
+    const pr = pd && pd.documentElement;
     if (pr) {
       const a = String(pr.getAttribute('data-theme') || '').toLowerCase();
       const c = String(pr.className || '').toLowerCase();
+      const s = String(pr.style && pr.style.colorScheme || '').toLowerCase();
+      const meta = pd.querySelector && pd.querySelector('meta[name="color-scheme"]');
+      const m = String(meta && meta.getAttribute('content') || '').toLowerCase();
       if (a === 'dark' || c.includes('dark') || c.includes('black')) theme = 'dark';
       else if (a === 'white' || c.includes('white')) theme = 'white';
       else if (a === 'light' || c.includes('light')) theme = 'light';
+      else if (s === 'dark' || m === 'dark') theme = 'dark';
+      else if (s === 'light' || m === 'light') theme = 'light';
     }
   } catch {}
   if (!theme) { try { theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { theme = 'light'; } }
@@ -140,10 +648,17 @@ function applyHostTheme() {
 applyHostTheme();
 try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyHostTheme); } catch {}
 try {
-  const pr = window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement;
-  if (pr) new MutationObserver(applyHostTheme).observe(pr, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+  const pd = window.parent && window.parent !== window && window.parent.document;
+  const pr = pd && pd.documentElement;
+  if (pr) {
+    new MutationObserver(applyHostTheme).observe(pr, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+    const meta = pd.querySelector && pd.querySelector('meta[name="color-scheme"]');
+    if (meta) new MutationObserver(applyHostTheme).observe(meta, { attributes: true, attributeFilter: ['content'] });
+  }
 } catch {}
+
 refresh();
+loadHandoffs();
 setInterval(refresh, 3000);
 </script>
 </body>
