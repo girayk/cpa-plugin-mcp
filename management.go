@@ -14,6 +14,11 @@ import (
 //go:embed dashboard.html
 var mcpDashboardHTML []byte
 
+//go:embed logo.png
+var mcpLogoPNG []byte
+
+const mgmtLogoPath = "/v0/resource/plugins/" + pluginID + "/logo.png"
+
 type managementRegistrationResponse struct {
 	Routes    []managementRoute `json:"routes,omitempty"`
 	Resources []resourceRoute   `json:"resources,omitempty"`
@@ -27,8 +32,8 @@ type managementRoute struct {
 
 type resourceRoute struct {
 	Path        string `json:"Path"`
-	Menu        string `json:"Menu"`
-	Description string `json:"Description"`
+	Menu        string `json:"Menu,omitempty"`
+	Description string `json:"Description,omitempty"`
 }
 
 func mcpManagementRegistration() managementRegistrationResponse {
@@ -47,6 +52,9 @@ func mcpManagementRegistration() managementRegistrationResponse {
 				Path:        "/config",
 				Menu:        "MCP Bridge",
 				Description: "Connect Claude Code and MCP clients natively over Streamable HTTP (/v0/management/mcp).",
+			},
+			{
+				Path: "/logo.png",
 			},
 		},
 	}
@@ -67,6 +75,17 @@ func handleManagementRequest(p *mcpBridgePlugin, host modelHost, req pluginapi.M
 			StatusCode: http.StatusOK,
 			Headers:    http.Header{"Content-Type": []string{"text/html; charset=utf-8"}},
 			Body:       mcpDashboardHTML,
+		}
+	}
+
+	if path == mgmtLogoPath {
+		return pluginapi.ManagementResponse{
+			StatusCode: http.StatusOK,
+			Headers: http.Header{
+				"Content-Type":  []string{"image/png"},
+				"Cache-Control": []string{"public, max-age=86400"},
+			},
+			Body: mcpLogoPNG,
 		}
 	}
 

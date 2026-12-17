@@ -99,6 +99,7 @@ func newMCPBridgePlugin(configYAML []byte, prev *mcpBridgePlugin) (*mcpBridgePlu
 		Version:          pluginVersion,
 		Author:           "girayk",
 		GitHubRepository: pluginRepo,
+		Logo:             mgmtLogoPath,
 		ConfigFields: []pluginapi.ConfigField{
 			{Name: "enabled", Type: pluginapi.ConfigFieldTypeBoolean, Description: "Enable the native Streamable HTTP MCP endpoint (/v0/management/mcp)."},
 			{Name: "council_model", Type: pluginapi.ConfigFieldTypeString, Description: "Model ID called by ask_council (mode=full)."},
